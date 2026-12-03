@@ -86,7 +86,8 @@ namespace RTServer.PacketManagers
         private static void DestroySite(ServerClient client, PKT_Site siteData)
         {
             FL_Site siteFile = GetSiteFileFromTile(siteData.File.Tile);
-            if (siteFile.Username == client.GetData<FL_Player>().Username) DestroySiteFromFile(siteFile);
+            if (siteFile == null) ResponseShortcutManager.SendUnavailablePacket(client);
+            else if (siteFile.Username == client.GetData<FL_Player>().Username) DestroySiteFromFile(siteFile);
             else ResponseShortcutManager.SendNoPowerPacket(client);
         }
 
@@ -108,38 +109,56 @@ namespace RTServer.PacketManagers
             if (string.IsNullOrWhiteSpace(packet.File.WorkerString))
             {
                 FL_Site siteFile = GetSiteFileFromTile(packet.File.Tile);
-                packet.StepMode = SiteStepMode.Worker;
-                packet.File = siteFile;
+                if (siteFile == null) ResponseShortcutManager.SendUnavailablePacket(client);
+                else
+                {
+                    packet.StepMode = SiteStepMode.Worker;
+                    packet.File = siteFile;
 
-                client.Listener.EnqueuePacket(PacketHeader.Site, packet);
+                    client.Listener.EnqueuePacket(PacketHeader.Site, packet);
+                }
             }
 
             else
             {
                 FL_Site site = GetSiteFileFromTile(packet.File.Tile);
-                site.WorkerString = packet.File.WorkerString;
-                site.SaveSite();
+                if (site == null) ResponseShortcutManager.SendUnavailablePacket(client);
+                else
+                {
+                    site.WorkerString = packet.File.WorkerString;
+                    site.SaveSite();
+                }
             }
         }
 
         private static void RetrieveWorker(ServerClient client, PKT_Site packet)
         {
             FL_Site site = GetSiteFileFromTile(packet.File.Tile);
-            site.WorkerString = string.Empty;
-            site.SaveSite();
+            if (site == null) ResponseShortcutManager.SendUnavailablePacket(client);
+            else
+            {
+                site.WorkerString = string.Empty;
+                site.SaveSite();
+            }
         }
 
         public static void SendRewardsToEveryPlayer()
         {
+            List<FL_Site> allSites = GetAllSites();
             foreach (ServerClient client in ServerNetwork.GetConnectedClients())
             {
-                SendRewardsToPlayer(client);
+                if (client.GetData<FL_Player>() != null) SendRewardsToPlayer(client, allSites);
             }
         }
 
         public static void SendRewardsToPlayer(ServerClient client)
         {
-            List<FL_Site> availableSites = GetPlayerRewardableSites(client);
+            SendRewardsToPlayer(client, GetAllSites());
+        }
+
+        private static void SendRewardsToPlayer(ServerClient client, List<FL_Site> allSites)
+        {
+            List<FL_Site> availableSites = GetPlayerRewardableSites(client, allSites);
 
             if (availableSites.Count > 0)
             {
@@ -151,38 +170,69 @@ namespace RTServer.PacketManagers
             }
         }
 
-        private static List<FL_Site> GetPlayerRewardableSites(ServerClient client)
+        private static List<FL_Site> GetPlayerRewardableSites(ServerClient client, List<FL_Site> allSites)
         {
-            return GetAllSites().Where(fetch => (fetch.Username == client.GetData<FL_Player>().Username ||
-                (client.GetData<FL_Player>().GuildHash != null && client.GetData<FL_Player>().GuildHash == fetch.GuildHash)) &&
+            FL_Player player = client.GetData<FL_Player>();
+            if (player == null) return new List<FL_Site>();
+
+            return allSites.Where(fetch => (fetch.Username == player.Username ||
+                (player.GuildHash != null && player.GuildHash == fetch.GuildHash)) &&
                     !string.IsNullOrEmpty(fetch.WorkerString)).ToList();
         }
 
         public static FL_Site[] GetAllSitesFromUsername(string username)
         {
             List<FL_Site> sitesList = new List<FL_Site>();
-            
-            foreach (FL_Site site in GetAllSites())
+            FL_Player userFile = UserManager.GetUserFileFromName(username);
+
+            foreach (string site in Directory.GetFiles(Master.SitesPath))
             {
-                if (site.Username == username) sitesList.Add(site);
+                FL_Site file = Serializer.SerializeFromFile<FL_Site>(site);
+                if (file.Username == username)
+                {
+                    if (userFile != null) file.IconColor = userFile.Customizations.SettlementIconColor;
+                    sitesList.Add(file);
+                }
             }
 
             return sitesList.ToArray();
         }
 
-        private static FL_Site GetSiteFileFromTile(int tileToGet) { return GetAllSites().FirstOrDefault(fetch => fetch.Tile == tileToGet); }
+        private static FL_Site GetSiteFileFromTile(int tileToGet)
+        {
+            foreach (string site in Directory.GetFiles(Master.SitesPath))
+            {
+                FL_Site file = Serializer.SerializeFromFile<FL_Site>(site);
+                if (file.Tile == tileToGet)
+                {
+                    FL_Player userFile = UserManager.GetUserFileFromName(file.Username);
+                    if (userFile != null) file.IconColor = userFile.Customizations.SettlementIconColor;
+                    return file;
+                }
+            }
+
+            return null;
+        }
 
         public static List<FL_Site> GetAllSites()
         {
             List<FL_Site> sitesList = new List<FL_Site>();
             string[] sites = Directory.GetFiles(Master.SitesPath);
+            if (sites.Length == 0) return sitesList;
+
+            Dictionary<string, FL_Player> usersByName = new Dictionary<string, FL_Player>();
+            foreach (FL_Player user in UserManager.GetAllUserFiles())
+            {
+                if (user != null && !string.IsNullOrEmpty(user.Username)) usersByName[user.Username] = user;
+            }
             
             foreach (string site in sites)
             {
                 FL_Site file = Serializer.SerializeFromFile<FL_Site>(site);
-                FL_Player userFile = UserManager.GetUserFileFromName(file.Username);
-                    
-                file.IconColor = userFile.Customizations.SettlementIconColor;
+                if (usersByName.TryGetValue(file.Username, out FL_Player userFile))
+                {
+                    file.IconColor = userFile.Customizations.SettlementIconColor;
+                }
                 sitesList.Add(file);
             }
 
