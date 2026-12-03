@@ -23,15 +23,17 @@ namespace RTServer.Managers
         public static void BanPlayerFromName(string username)
         {
             FL_Player userFile = GetUserFileFromName(username);
-            ServerClient client = ServerNetwork.GetConnectedClientFromUsername(username);
-            if (userFile == null || client == null) Printer.Warning($"User '{CMD_Base.CommandParameters[0]}' was not found");
+            if (userFile == null) Printer.Warning($"User '{username}' was not found");
             else
             {
                 if (userFile.IsBanned) Printer.Warning($"User '{userFile.Username}' is already banned from the server");
                 else
                 {
                     userFile.UpdateBan(true);
-                    client.Listener.MarkForDisconnect();
+
+                    ServerClient client = ServerNetwork.GetConnectedClientFromUsername(username);
+                    client?.Listener.MarkForDisconnect();
+
                     Printer.Warning($"User '{userFile.Username}' has been banned from the server");
                 }
             }
@@ -40,7 +42,7 @@ namespace RTServer.Managers
         public static void PardonPlayerFromName(string username)
         {
             FL_Player userFile = GetUserFileFromName(username);
-            if (userFile == null) Printer.Warning($"User '{CMD_Base.CommandParameters[0]}' was not found");
+            if (userFile == null) Printer.Warning($"User '{username}' was not found");
             else
             {
                 if (!userFile.IsBanned) Printer.Warning($"User '{userFile.Username}' is not banned from the server");
