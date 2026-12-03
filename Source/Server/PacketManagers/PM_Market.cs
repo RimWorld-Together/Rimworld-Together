@@ -13,6 +13,8 @@ namespace RTServer.PacketManagers
 {
     public class PM_Market : PM_Base
     {
+        private static readonly object MarketLock = new object();
+
         [HandlesPacket(PacketHeader.Market)]
         public override void Receive(ServerClient client, byte[] bytes, PacketHeader header)
         {
@@ -53,74 +55,98 @@ namespace RTServer.PacketManagers
 
         private static void OnAsk(ServerClient client, PKT_Market packet)
         {
-            packet.Entries = Master.MarketFile.Entries;
-            packet.ClientHash = client.GetData<FL_Player>().Hash;
-            packet.Payment = client.GetData<FL_Player>().PendingMarketPayment;
-            client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+            lock (MarketLock)
+            {
+                packet.Entries = [.. Master.MarketFile.Entries];
+                packet.ClientHash = client.GetData<FL_Player>().Hash;
+                packet.Payment = client.GetData<FL_Player>().PendingMarketPayment;
+                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
             
-            InformationDisplayer.DisplayRefreshEntry(client);
+                InformationDisplayer.DisplayRefreshEntry(client);
+            }
         }
 
         private static void OnAdd(ServerClient client, PKT_Market packet)
         {
-            if (CheckIfEnoughEntriesLeft(client))
+            lock (MarketLock)
             {
-                MarketEntry entry = packet.Entries[0];
-                entry.ThingCost = CalculateEntryPrice(entry);
-                entry.OwnerHash = client.GetData<FL_Player>().Hash;
-                entry.Identifier = Hasher.GetHashFromString($"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+                MarketEntry entry = packet.Entries?.FirstOrDefault();
+                if (entry == null)
+                {
+                    ResponseShortcutManager.SendUnavailablePacket(client);
+                    return;
+                }
 
-                Master.MarketFile.AddEntry(packet.Entries[0]);
-                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
-                InformationDisplayer.DisplayAddEntry(client);
+                if (CheckIfEnoughEntriesLeft(client))
+                {
+                    entry.ThingCost = CalculateEntryPrice(entry);
+                    entry.OwnerHash = client.GetData<FL_Player>().Hash;
+                    entry.Identifier = Hasher.GetHashFromString($"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid()}");
+
+                    Master.MarketFile.AddEntry(entry);
+                    client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                    InformationDisplayer.DisplayAddEntry(client);
                 
-                OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
-            }
+                    OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
+                }
 
-            else
-            {
-                packet.CurrentStepMode = PKT_Market.StepMode.MaxEntries;
-                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                else
+                {
+                    packet.CurrentStepMode = PKT_Market.StepMode.MaxEntries;
+                    client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                }
             }
         }
 
         private static void OnRemove(ServerClient client, PKT_Market packet)
         {
-            MarketEntry toFind = Master.MarketFile.Entries.FirstOrDefault(fetch => fetch.Identifier == packet.Entries[0].Identifier);
-            if (toFind == null) ResponseShortcutManager.SendUnavailablePacket(client);
-            else
+            lock (MarketLock)
             {
-                Master.MarketFile.RemoveEntry(toFind);
-                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
-                InformationDisplayer.DisplayRemoveEntry(client);
+                MarketEntry requestedEntry = packet.Entries?.FirstOrDefault();
+                MarketEntry toFind = requestedEntry == null ? null : Master.MarketFile.Entries.FirstOrDefault(fetch => fetch.Identifier == requestedEntry.Identifier);
+                if (toFind == null) ResponseShortcutManager.SendUnavailablePacket(client);
+                else if (toFind.OwnerHash != client.GetData<FL_Player>().Hash) ResponseShortcutManager.SendIllegalPacket(client, $"Player {client.GetData<FL_Player>().Username} attempted to remove a market entry they do not own");
+                else
+                {
+                    Master.MarketFile.RemoveEntry(toFind);
+                    client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                    InformationDisplayer.DisplayRemoveEntry(client);
                 
-                OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
+                    OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
+                }
             }
         }
 
         private static void OnBuy(ServerClient client, PKT_Market packet)
         {
-            MarketEntry toFind = Master.MarketFile.Entries.FirstOrDefault(fetch => fetch.Identifier == packet.Entries[0].Identifier);
-            if (toFind == null) ResponseShortcutManager.SendUnavailablePacket(client);
-            else
+            lock (MarketLock)
             {
-                Master.MarketFile.RemoveEntry(toFind);
+                MarketEntry requestedEntry = packet.Entries?.FirstOrDefault();
+                MarketEntry toFind = requestedEntry == null ? null : Master.MarketFile.Entries.FirstOrDefault(fetch => fetch.Identifier == requestedEntry.Identifier);
+                if (toFind == null) ResponseShortcutManager.SendUnavailablePacket(client);
+                else
+                {
+                    Master.MarketFile.RemoveEntry(toFind);
 
-                GiveMoneyToSeller(toFind);
-                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
-                InformationDisplayer.DisplayBuyEntry(client);
+                    GiveMoneyToSeller(toFind);
+                    client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                    InformationDisplayer.DisplayBuyEntry(client);
                 
-                OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
+                    OnAsk(client, new PKT_Market() { CurrentStepMode = PKT_Market.StepMode.Ask });
+                }
             }
         }
 
         private static void OnPayment(ServerClient client, PKT_Market packet)
         {
-            packet.Payment = client.GetData<FL_Player>().PendingMarketPayment;
-            client.Listener.EnqueuePacket(PacketHeader.Market, packet);
-            client.GetData<FL_Player>().UpdatePayment(0);
+            lock (MarketLock)
+            {
+                packet.Payment = client.GetData<FL_Player>().PendingMarketPayment;
+                client.Listener.EnqueuePacket(PacketHeader.Market, packet);
+                client.GetData<FL_Player>().UpdatePayment(0);
             
-            InformationDisplayer.DisplayPaymentEntry(client);
+                InformationDisplayer.DisplayPaymentEntry(client);
+            }
         }
 
         private static int CalculateEntryPrice(MarketEntry entry)
@@ -153,7 +179,7 @@ namespace RTServer.PacketManagers
 
         private static bool CheckIfEnoughEntriesLeft(ServerClient client)
         {
-            return Master.MarketFile.Entries.Count(fetch => fetch.OwnerHash == client.GetData<FL_Player>().Username) 
+            return Master.MarketFile.Entries.Count(fetch => fetch.OwnerHash == client.GetData<FL_Player>().Hash)
                 < Master.ActionConfigs.MarketAction.MaxEntriesPerPlayer;
         }
     }
