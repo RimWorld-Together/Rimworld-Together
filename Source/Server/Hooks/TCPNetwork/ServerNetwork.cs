@@ -21,7 +21,7 @@ namespace RTServer.Hooks.TCPNetwork
             method.Invoke(PM_Base.PacketDictionary[header][0], new object[] { client, buffer, header });
         };
 
-        private static Action<ServerClient> OnDisconnect { get; set; } = delegate (ServerClient client) 
+        private static Action<ServerClient> OnDisconnect { get; set; } = delegate (ServerClient client)
         {
             try
             {
@@ -29,8 +29,12 @@ namespace RTServer.Hooks.TCPNetwork
                 UserManager.SendPlayerRecount();
                 
                 InformationDisplayer.DisplayDisconnect(client);
-                if (client.GetData<FL_Player>() != null) InformationDisplayer.DisplayLogOut(client);
-                if (Master.ChatConfig.DisconnectNotifications) PM_Chat.BroadcastServerNotification($"{client.GetData<FL_Player>().Username} has left the server!");
+                FL_Player player = client.GetData<FL_Player>();
+                if (player != null)
+                {
+                    InformationDisplayer.DisplayLogOut(client);
+                    if (Master.ChatConfig.DisconnectNotifications) PM_Chat.BroadcastServerNotification($"{player.Username} has left the server!");
+                }
             }
             catch (Exception ex) { Printer.Error(ex, Printer.Verbosity.Verbose); }
         };
@@ -74,8 +78,9 @@ namespace RTServer.Hooks.TCPNetwork
         {
             if (toExclude != null)
             {
-                return Network.ServerClients.Keys.Where(fetch => fetch.GetData<FL_Player>().Username !=
-                    toExclude.GetData<FL_Player>().Username).ToArray();
+                string excludeUsername = toExclude.GetData<FL_Player>()?.Username;
+                return Network.ServerClients.Keys.Where(fetch => fetch != toExclude &&
+                    (excludeUsername == null || fetch.GetData<FL_Player>()?.Username != excludeUsername)).ToArray();
             }
             else return Network.ServerClients.Keys.ToArray();
         }
@@ -96,12 +101,14 @@ namespace RTServer.Hooks.TCPNetwork
 
         public static ServerClient GetConnectedClientFromUsername(string username)
         {
-            return GetConnectedClients().FirstOrDefault(fetch => fetch.GetData<FL_Player>().Username == username);
+            if (string.IsNullOrEmpty(username)) return null;
+            return GetConnectedClients().FirstOrDefault(fetch => fetch.GetData<FL_Player>()?.Username == username);
         }
         
         public static ServerClient GetConnectedClientFromHash(string hash)
         {
-            return GetConnectedClients().FirstOrDefault(fetch => fetch.GetData<FL_Player>().Hash == hash);
+            if (string.IsNullOrEmpty(hash)) return null;
+            return GetConnectedClients().FirstOrDefault(fetch => fetch.GetData<FL_Player>()?.Hash == hash);
         }
 
         public static ServerClient GetClientFromID(int id) { return Network.ServerClients.Keys.First(fetch => fetch.ID == id); }

@@ -272,7 +272,7 @@ namespace RTServer.PacketManagers
 
         public static ServerClient[] GetConnectedGuildMembers(FL_Guild file)
         {
-            return ServerNetwork.GetConnectedClients().Where(fetch => fetch.GetData<FL_Player>().GuildHash == file.Hash).ToArray();
+            return ServerNetwork.GetConnectedClients().Where(fetch => fetch.GetData<FL_Player>()?.GuildHash == file.Hash).ToArray();
         }
 
         public static FL_Player[] GetUsersFromGuildMembers(FL_Guild file)
