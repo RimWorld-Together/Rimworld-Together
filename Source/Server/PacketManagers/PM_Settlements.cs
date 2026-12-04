@@ -104,16 +104,24 @@ namespace RTServer.PacketManagers
         {
             List<FL_Settlement> settlementList = [];
             string[] settlementPaths = Directory.GetFiles(Master.SettlementsPath);
+            if (settlementPaths.Length == 0) return settlementList;
+
+            Dictionary<string, FL_Player> usersByName = new Dictionary<string, FL_Player>();
+            foreach (FL_Player user in UserManager.GetAllUserFiles())
+            {
+                if (user != null && !string.IsNullOrEmpty(user.Username)) usersByName[user.Username] = user;
+            }
             
             foreach (string path in settlementPaths)
             {
                 try
                 {
                     FL_Settlement file = Serializer.SerializeFromFile<FL_Settlement>(path);
-                    FL_Player userFile = UserManager.GetUserFileFromName(file.Username);
-                
-                    file.IconID = userFile.Customizations.SettlementIconID;
-                    file.IconColor = userFile.Customizations.SettlementIconColor;
+                    if (usersByName.TryGetValue(file.Username, out FL_Player userFile))
+                    {
+                        file.IconID = userFile.Customizations.SettlementIconID;
+                        file.IconColor = userFile.Customizations.SettlementIconColor;
+                    }
                     settlementList.Add(file);
                 }
                 catch (Exception ex) { Printer.Error(ex); }
@@ -125,10 +133,24 @@ namespace RTServer.PacketManagers
         public static FL_Settlement[] GetAllSettlementsFromUsername(string username)
         {
             List<FL_Settlement> settlementList = [];
+            FL_Player userFile = UserManager.GetUserFileFromName(username);
 
-            foreach (FL_Settlement settlement in PM_Settlements.GetAllSettlements())
+            foreach (string path in Directory.GetFiles(Master.SettlementsPath))
             {
-                if (settlement.Username == username) settlementList.Add(settlement);
+                try
+                {
+                    FL_Settlement settlement = Serializer.SerializeFromFile<FL_Settlement>(path);
+                    if (settlement.Username == username)
+                    {
+                        if (userFile != null)
+                        {
+                            settlement.IconID = userFile.Customizations.SettlementIconID;
+                            settlement.IconColor = userFile.Customizations.SettlementIconColor;
+                        }
+                        settlementList.Add(settlement);
+                    }
+                }
+                catch (Exception ex) { Printer.Error(ex); }
             }
 
             return settlementList.ToArray();

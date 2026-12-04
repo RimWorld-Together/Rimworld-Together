@@ -66,6 +66,12 @@ namespace RTServer.PacketManagers
 
         private static void Create(ServerClient client, PKT_PlayerGuild packet)
         {
+            if (packet.Guild == null || GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash) != null)
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
+
             if (GuildManagerH.CheckIfGuildExistsByName(packet.Guild.Name))
             {
                 packet.StepMode = GuildStepMode.NameInUse;
@@ -101,8 +107,8 @@ namespace RTServer.PacketManagers
         private static void Delete(ServerClient client, PKT_PlayerGuild packet)
         {
             FL_Guild guild = GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash);
-
-            if (GuildManagerH.GetMemberRank(guild, client.GetData<FL_Player>().Username) != GuildRanks.Admin) ResponseShortcutManager.SendNoPowerPacket(client);
+            if (guild == null || !GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username)) ResponseShortcutManager.SendUnavailablePacket(client);
+            else if (GuildManagerH.GetMemberRank(guild, client.GetData<FL_Player>().Username) != GuildRanks.Admin) ResponseShortcutManager.SendNoPowerPacket(client);
             else
             {
                 foreach (FL_Player userFile in GuildManagerH.GetUsersFromGuildMembers(guild)) userFile.UpdateGuild(null);
@@ -126,6 +132,12 @@ namespace RTServer.PacketManagers
         {
             FL_Guild guild = GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash);
             FL_Settlement settlement = PM_Settlements.GetSettlementFileFromTile(packet.DataInt);
+            if (guild == null || settlement == null || !GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
+
             ServerClient toAdd = ServerNetwork.GetConnectedClientFromUsername(settlement.Username);
 
             if (toAdd == null) ResponseShortcutManager.SendUnavailablePacket(client);
@@ -140,9 +152,15 @@ namespace RTServer.PacketManagers
 
         private static void AddMember(ServerClient client, PKT_PlayerGuild packet)
         {
-            FL_Guild guild = GuildManagerH.GetGuildFromHash(packet.Guild.Hash);
+            if (packet.Guild == null || GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash) != null)
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
 
-            if (!GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
+            FL_Guild guild = GuildManagerH.GetGuildFromHash(packet.Guild.Hash);
+            if (guild == null) ResponseShortcutManager.SendUnavailablePacket(client);
+            else if (!GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
             {
                 GuildMember member = new GuildMember();
                 member.Username = client.GetData<FL_Player>().Username;
@@ -159,7 +177,19 @@ namespace RTServer.PacketManagers
         {
             FL_Guild guild = GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash);
             FL_Settlement settlement = PM_Settlements.GetSettlementFileFromTile(packet.DataInt);
+            if (guild == null || settlement == null || !GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
+
             FL_Player toRemoveOffline = UserManager.GetUserFileFromName(settlement.Username);
+            if (toRemoveOffline == null || !GuildManagerH.CheckIfUserIsInGuild(guild, toRemoveOffline.Username))
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
+
             ServerClient toRemoveOnline = ServerNetwork.GetConnectedClientFromUsername(settlement.Username);
 
             GuildRanks userRank = GuildManagerH.GetMemberRank(guild, client.GetData<FL_Player>().Username);
@@ -200,13 +230,22 @@ namespace RTServer.PacketManagers
         {
             FL_Settlement settlement = PM_Settlements.GetSettlementFileFromTile(packet.DataInt);
             FL_Guild guild = GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash);
+            if (guild == null || settlement == null || !GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
 
             GuildRanks rank = GuildManagerH.GetMemberRank(guild, client.GetData<FL_Player>().Username);
             if (rank == GuildRanks.Member) ResponseShortcutManager.SendNoPowerPacket(client);
             else
             {
                 FL_Player toPromoteOffline = UserManager.GetUserFileFromName(settlement.Username);
-                if (GuildManagerH.GetMemberRank(guild, toPromoteOffline.Username) != GuildRanks.Member) ResponseShortcutManager.SendUnavailablePacket(client);
+                if (toPromoteOffline == null || !GuildManagerH.CheckIfUserIsInGuild(guild, toPromoteOffline.Username) ||
+                    GuildManagerH.GetMemberRank(guild, toPromoteOffline.Username) != GuildRanks.Member)
+                {
+                    ResponseShortcutManager.SendUnavailablePacket(client);
+                }
                 else
                 {
                     GuildMember member = GuildManagerH.GetAllGuildMembers(guild).First(fetch => fetch.Username == toPromoteOffline.Username);
@@ -222,13 +261,22 @@ namespace RTServer.PacketManagers
         {
             FL_Settlement settlement = PM_Settlements.GetSettlementFileFromTile(packet.DataInt);
             FL_Guild guild = GuildManagerH.GetGuildFromHash(client.GetData<FL_Player>().GuildHash);
+            if (guild == null || settlement == null || !GuildManagerH.CheckIfUserIsInGuild(guild, client.GetData<FL_Player>().Username))
+            {
+                ResponseShortcutManager.SendUnavailablePacket(client);
+                return;
+            }
 
             GuildRanks rank = GuildManagerH.GetMemberRank(guild, client.GetData<FL_Player>().Username);
             if (rank != GuildRanks.Admin) ResponseShortcutManager.SendNoPowerPacket(client);
             else
             {
                 FL_Player toDemoteOffline = UserManager.GetUserFileFromName(settlement.Username);
-                if (GuildManagerH.GetMemberRank(guild, toDemoteOffline.Username) != GuildRanks.Moderator) ResponseShortcutManager.SendUnavailablePacket(client);
+                if (toDemoteOffline == null || !GuildManagerH.CheckIfUserIsInGuild(guild, toDemoteOffline.Username) ||
+                    GuildManagerH.GetMemberRank(guild, toDemoteOffline.Username) != GuildRanks.Moderator)
+                {
+                    ResponseShortcutManager.SendUnavailablePacket(client);
+                }
                 else
                 {
                     GuildMember member = GuildManagerH.GetAllGuildMembers(guild).First(fetch => fetch.Username == toDemoteOffline.Username);
@@ -272,7 +320,7 @@ namespace RTServer.PacketManagers
 
         public static ServerClient[] GetConnectedGuildMembers(FL_Guild file)
         {
-            return ServerNetwork.GetConnectedClients().Where(fetch => fetch.GetData<FL_Player>().GuildHash == file.Hash).ToArray();
+            return ServerNetwork.GetConnectedClients().Where(fetch => fetch.GetData<FL_Player>()?.GuildHash == file.Hash).ToArray();
         }
 
         public static FL_Player[] GetUsersFromGuildMembers(FL_Guild file)
