@@ -1,0 +1,1 @@
+The contents of this folder contain the complete source-code implementation of the software, compiled and distributed in the accompanying DLL (Dynamic-Link Library) files. The original source files may not be included separately until further notice.
