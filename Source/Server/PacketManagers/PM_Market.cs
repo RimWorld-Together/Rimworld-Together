@@ -87,7 +87,7 @@ namespace RTServer.PacketManagers
         private static void OnRemove(ServerClient client, PKT_Market packet)
         {
             MarketEntry toFind = Master.MarketFile.Entries.FirstOrDefault(fetch => fetch.Identifier == packet.Entries[0].Identifier);
-            if (toFind == null) ResponseShortcutManager.SendUnavailablePacket(client);
+            if (toFind == null || toFind.OwnerHash != client.GetData<FL_Player>().Hash) ResponseShortcutManager.SendUnavailablePacket(client);
             else
             {
                 Master.MarketFile.RemoveEntry(toFind);
@@ -153,7 +153,7 @@ namespace RTServer.PacketManagers
 
         private static bool CheckIfEnoughEntriesLeft(ServerClient client)
         {
-            return Master.MarketFile.Entries.Count(fetch => fetch.OwnerHash == client.GetData<FL_Player>().Username) 
+            return Master.MarketFile.Entries.Count(fetch => fetch.OwnerHash == client.GetData<FL_Player>().Hash) 
                 < Master.ActionConfigs.MarketAction.MaxEntriesPerPlayer;
         }
     }
