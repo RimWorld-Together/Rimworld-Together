@@ -1,21 +1,9 @@
-# Security Policy
-
-## Supported Versions
-
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+# Overview
+Thanks for helping make RimWorld Together safe for everyone!
 
 ## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+- Please use the `"Report a vulnerability"` button on this page to report any vulnerabilities you might find.
+- Upon submitting, the report will be studied at the quickest pace available at the moment.
+  
+## High velocity channels
+- Found a vulnerability of the upmost issue? Please don't hesitate to contact staff members at our [Discord](https://discord.gg/yUF2ec8Vt8) for a swift study.
