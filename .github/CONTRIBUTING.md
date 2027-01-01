@@ -1,7 +1,4 @@
 > [!NOTE]
-> PULL REQUEST REVIEWS ARE PAUSED WHILE THE MOD UNDERGOES HEAVY CHANGES! THANK YOU FOR YOUR UNDERSTANDING
-
-> [!NOTE]
 > AI Usage Policy:
 > 
 > To maintain consistency, code quality, and reviewability, this repository does **not** accept code generated or assisted by AI tools.
